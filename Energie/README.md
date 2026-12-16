@@ -301,6 +301,9 @@ für die Veröffentlichung ihrer hervorragenden Open-Source-Projekte.
 
 # 📦 Versionen
 
+### Version 1.16 (16.12.2026)
+- Verbraucher-Icons in Full und Full-Wide symmetrisch zum Schriftzug „Haus“ ausgerichtet.
+
 ### Version 1.15 (22.11.2026)
 - Feinanpassung: Äußere Umrandung, abgerundete Ecken und Schatten der technischen Energieflussansicht entfernt.
 

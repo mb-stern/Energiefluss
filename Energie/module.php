@@ -3588,8 +3588,14 @@ HTML;
 
                 const iconOffsetY = -3;
 
+                // Full: center the lower icon pair (386/444) around Haus (409).
+                const iconOffsetX = currentTechnicalLayout.startsWith('full') &&
+                    y === 123 && width === 30 && (x === 371 || x === 429) &&
+                    this.matches('.essload1-small-icon, .essload2-small-icon, .essload3-small-icon, .essload4-small-icon')
+                    ? -6 : 0;
+
                 const translateX =
-                    x + ((width - (vbWidth * scale)) / 2) -
+                    x + iconOffsetX + ((width - (vbWidth * scale)) / 2) -
                     (vbX * scale);
 
                 const translateY =
