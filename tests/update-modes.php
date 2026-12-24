@@ -22,12 +22,6 @@ verify($module->status === IS_ACTIVE && $module->subscriptions === [201 => [VM_U
 verify($module->timers['PushState'] === 0, 'No polling by default');
 $module->messages = [];
 $module->MessageSink(0, 201, VM_UPDATE, [120, false, 120]);
-verify(count($module->messages) === 1, 'Unchanged updates still processed by default');
-
-$module->setProperty('OnlyOnChange', true);
-$module->ApplyChanges();
-$module->messages = [];
-$module->MessageSink(0, 201, VM_UPDATE, [120, false, 120]);
 verify(!$module->messages, 'Ignore unchanged values');
 $testVariables[201] = 0;
 $module->MessageSink(0, 201, VM_UPDATE, [0, true, 120]);

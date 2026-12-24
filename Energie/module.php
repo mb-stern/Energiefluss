@@ -23,7 +23,6 @@ class Energiefluss extends IPSModuleStrict
         $this->RegisterAttributeString('AppViewState', '{}');
         $this->RegisterPropertyBoolean('InstanceEnabled', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
-        $this->RegisterPropertyBoolean('OnlyOnChange', false);
         $this->RegisterTimer('PushState', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'PushState\', 0);');
 
         $this->RegisterPropertyString('Producers', '[]');
@@ -187,15 +186,10 @@ class Energiefluss extends IPSModuleStrict
                         [
                             'type' => 'NumberSpinner',
                             'name' => 'UpdateInterval',
-                            'caption' => 'Aktualisierungsintervall (0 = bei jeder Meldung)',
+                            'caption' => 'Aktualisierungsintervall (0 = bei Wertänderung)',
                             'suffix' => 's',
                             'minimum' => 0,
                             'maximum' => 60,
-                        ],
-                        [
-                            'type' => 'CheckBox',
-                            'name' => 'OnlyOnChange',
-                            'caption' => 'Nur bei Wertänderung aktualisieren (nur bei Intervall 0)',
                         ],
                         ['type' => 'Label', 'caption' => 'Das Intervall gilt auch für berechnete Variablen. Bei deaktivierter Instanz bleiben die letzten Werte erhalten.'],
                     ],
@@ -878,7 +872,7 @@ class Energiefluss extends IPSModuleStrict
                 return;
             }
             // VM_UPDATE: Data[1] marks a value change. Process missing flags defensively.
-            if ($this->ReadPropertyBoolean('OnlyOnChange') && !($Data[1] ?? true)) {
+            if (!($Data[1] ?? true)) {
                 return;
             }
             $this->PushState();

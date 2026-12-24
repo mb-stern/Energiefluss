@@ -258,8 +258,7 @@ mit automatischer Skalierung der Visualisierung.
 ## Allgemeine Einstellungen
 
 - **Instanz aktiv** ist standardmäßig eingeschaltet. Beim Deaktivieren stoppen die Messwertverarbeitung und der Timer. Die Kachel zeigt „Instanz deaktiviert“. Konfiguration, Referenzen und berechnete Variablen bleiben erhalten. Die letzten Werte können während der Pause veraltet sein. Beim Aktivieren liest das Modul die aktuellen Werte sofort ein.
-- **Aktualisierungsintervall** gilt für die Visualisierung und die berechneten Variablen. Bei 0 Sekunden (Standard) verarbeitet das Modul jede Variablenmeldung. Bei 1 bis 60 Sekunden fragt es die aktuellen Werte im festen Takt ab, auch ohne geöffnete Kachel. Kurze Spitzen zwischen zwei Abfragen können entfallen. Bei vielen schnellen Messwerten empfiehlt sich zunächst 1 Sekunde.
-- **Nur bei Wertänderung aktualisieren** ist standardmäßig aus. Bei Intervall 0 überspringt diese Option Meldungen ohne Wertänderung. Bei einem festen Intervall sind die Variablenmeldungen abgemeldet.
+- **Aktualisierungsintervall** gilt für die Visualisierung und die berechneten Variablen. Bei 0 Sekunden (Standard) berechnet das Modul die Werte bei jeder Wertänderung neu. Meldungen mit unverändertem Wert werden übersprungen. Bei 1 bis 60 Sekunden fragt es die aktuellen Werte im festen Takt ab, auch ohne geöffnete Kachel. Kurze Spitzen zwischen zwei Abfragen können entfallen. Bei vielen schnellen Messwerten empfiehlt sich zunächst 1 Sekunde.
 
 Mit `php tests/update-modes.php` lassen sich die Betriebsarten und ihre Übergänge im Teststub prüfen.
 
@@ -310,7 +309,7 @@ für die Veröffentlichung ihrer hervorragenden Open-Source-Projekte.
 # 📦 Versionen
 
 ### Version 1.17 (24.12.2026)
-- Instanz pausieren, Aktualisierungsintervall festlegen oder nur Wertänderungen verarbeiten. Die Standardeinstellungen bleiben unverändert.
+- Instanz pausieren oder ein festes Aktualisierungsintervall wählen. Standardmäßig lösen nur Wertänderungen eine Neuberechnung aus.
 
 ### Version 1.16 (16.12.2026)
 - Verbraucher-Icons in Full und Full-Wide symmetrisch zum Schriftzug „Haus“ ausgerichtet.
