@@ -90,7 +90,16 @@ const fixture = (mode,id,state) => execFileSync(php,[path.join(__dirname,'ipsvie
                 await check(id);
                 await check(id===32101?32102:32101);
             }
+            const tile=(await ready(32101)).outer;
+            const stale=JSON.parse(fixture('zero',32101,saved.get(32101)));
+            const pause={command:'pause',stateVersion:stale.stateVersion+1};
+            await tile.evaluate(({pause,stale})=>{handleMessage(pause);handleMessage(stale);handleMessage({command:'reloadHtml'});},{pause,stale});
+            assert.equal(await tile.locator('#ef-load-status').innerText(),'Instanz deaktiviert');
+            assert.equal(await tile.locator('#ef-bridge-frame').count(),0);
+            await check(32102);
             const {outer,inner}=await ready(32101);
+            await outer.evaluate(pause=>handleMessage(pause),pause);
+            assert.equal(await outer.locator('#ef-bridge-frame').count(),1);
             await inner.evaluate(()=>dispatchEvent(new ErrorEvent('error',{message:'Live renderer error',error:new Error('Live renderer error')})));
             await outer.waitForFunction(()=>!document.getElementById('ef-load-retry').hidden);
             assert.match(await outer.locator('#ef-load-status').innerText(),/Live renderer error/);

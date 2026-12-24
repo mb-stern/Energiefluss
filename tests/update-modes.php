@@ -47,6 +47,7 @@ verify($module->status === IS_INACTIVE && !$module->subscriptions && !$module->t
 verify(isset($module->references[201]), 'Keep references while paused');
 verify(json_decode(end($module->messages), true)['command'] === 'pause', 'Stop open tiles');
 $module->messages = [];
+$testVariables[201] = 45;
 $module->MessageSink(0, 201, VM_UPDATE, [45, true, 33]);
 $module->RequestAction('PushState', 0);
 verify(!$module->messages, 'Ignore queued callbacks while paused');
@@ -55,9 +56,26 @@ verify(str_contains($module->GetVisualizationTile(), 'let paused = true;'), 'Ope
 $module->setProperty('InstanceEnabled', true);
 $module->ApplyChanges();
 verify($module->timers['PushState'] === 2000 && isset(json_decode($module->messages[0], true)['stateVersion']), 'Resume immediately');
+verify(abs(json_decode($module->messages[0], true)['grid']) === 45, 'Read latest value after pause');
 $module->setProperty('UpdateInterval', 0);
 $module->ApplyChanges();
 $module->messages = [];
 $module->RequestAction('PushState', 0);
 verify(!$module->messages && $module->subscriptions === [201 => [VM_UPDATE]], 'Return to event mode');
 echo "PASS: default, change filter, interval, pause and resume\n";
+
+$groups = [];
+for ($id = 202; $id <= 249; $id++) {
+    $testVariables[$id] = 1;
+    $groups[] = ['Name' => "Load $id", 'VariableID' => $id];
+}
+$module->setProperty('Groups', json_encode($groups, JSON_THROW_ON_ERROR));
+$module->ApplyChanges();
+verify(count($module->subscriptions) === 49, 'Subscribe to all 49 inputs');
+foreach ([1, 60, 61] as $seconds) {
+    $module->setProperty('UpdateInterval', $seconds);
+    $module->ApplyChanges();
+    verify(!$module->subscriptions && count($module->references) === 49, 'Keep 49 references without events');
+    verify($module->timers['PushState'] === min(60, $seconds) * 1000, 'Timer boundaries');
+}
+echo "PASS: 49 inputs and timer boundaries\n";

@@ -153,7 +153,7 @@ class Energiefluss extends IPSModuleStrict
             if (!$enabled) {
                 $this->SetStatus(IS_INACTIVE);
                 if (IPS_GetKernelRunlevel() === KR_READY) {
-                    $this->UpdateVisualizationValue('{"command":"pause"}');
+                    $this->UpdateVisualizationValue(json_encode(['command' => 'pause', 'stateVersion' => (int) (microtime(true) * 1000000)], JSON_THROW_ON_ERROR));
                 }
                 return;
             }
@@ -1110,6 +1110,7 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
     const packed = document.getElementById('ef-bundle-data').textContent.replace(/\s+/g, '');
     const grid = __GRID_JSON__;
     let paused = __PAUSED__;
+    let pausedAt = __PAUSED_AT__;
     const frame = document.createElement('iframe');
     frame.id = 'ef-bridge-frame';
     frame.title = 'Energiefluss';
@@ -1129,7 +1130,7 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
         return {dark: !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)};
     }
     function fail(message) {
-        if (!tileActive()) return;
+        if (paused || !tileActive()) return;
         clearTimeout(timer);
         frame.classList.add('ef-starting');
         ready = false;
@@ -1249,9 +1250,16 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
     window.handleMessage = function (value) {
         if (!tileActive()) return;
         const data = typeof value === 'string' ? JSON.parse(value) : value;
-        if (data?.command === 'pause') {pauseTile(); return;}
+        if (data?.command === 'pause') {
+            const version = data.stateVersion ?? last?.stateVersion ?? 0;
+            if (version < (last?.stateVersion ?? 0) || (version <= pausedAt && pausedAt > 0)) return;
+            pausedAt = version;
+            pauseTile();
+            return;
+        }
         if (data?.command === 'reloadHtml') {startLoad(); return;}
         if (paused && valid(data)) {
+            if (data.stateVersion <= pausedAt) return;
             paused = false;
             send(data);
             startLoad();
@@ -1267,7 +1275,7 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
 })();
 </script>
 HTML;
-            $html = str_replace(['__BUNDLE_TEXT__', '__GRID_JSON__', '__PAUSED__'], [$bundle, $grid, $enabled ? 'false' : 'true'], $html);
+            $html = str_replace(['__BUNDLE_TEXT__', '__GRID_JSON__', '__PAUSED__', '__PAUSED_AT__'], [$bundle, $grid, $enabled ? 'false' : 'true', $enabled ? '0' : (string) (int) (microtime(true) * 1000000)], $html);
             return $html;
         } catch (Throwable $e) {
             return '<div style="padding:1em">Fehler: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
@@ -8710,6 +8718,7 @@ HTML;
     private function BuildPayload(): array
     {
 
+        $stateVersion = (int) (microtime(true) * 1000000);
         $gridBase = (float) $this->ReadVar('L1');
 
         $gridExportPowerID =
@@ -9264,7 +9273,7 @@ HTML;
         $gridConnectedStatus = ((float) $gridConnectedRaw) != 0.0 ? 'on-grid' : 'off-grid';
 
         return [
-            'stateVersion' => (int) (microtime(true) * 1000000),
+            'stateVersion' => $stateVersion,
             'viewState' => $this->GetAppViewState(),
             'pvs'              => $pvs,
             'housePvs'         => $housePvs,
