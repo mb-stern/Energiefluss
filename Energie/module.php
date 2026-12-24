@@ -21,6 +21,10 @@ class Energiefluss extends IPSModuleStrict
 
         $this->UnregisterHook('energiefluss-assets-' . $this->InstanceID);
         $this->RegisterAttributeString('AppViewState', '{}');
+        $this->RegisterPropertyBoolean('InstanceEnabled', true);
+        $this->RegisterPropertyInteger('UpdateInterval', 0);
+        $this->RegisterPropertyBoolean('OnlyOnChange', false);
+        $this->RegisterTimer('PushState', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'PushState\', 0);');
 
         $this->RegisterPropertyString('Producers', '[]');
         $this->RegisterPropertyString('Batteries', '[]');
@@ -122,6 +126,10 @@ class Energiefluss extends IPSModuleStrict
         );
 
         try {
+            $this->SetTimerInterval('PushState', 0);
+            $enabled = $this->ReadPropertyBoolean('InstanceEnabled');
+            $interval = $this->GetUpdateIntervalSeconds();
+
             foreach ($this->GetMessageList() as $senderID => $messages) {
                 foreach ($messages as $message) {
                     if ($message === VM_UPDATE) {
@@ -136,12 +144,26 @@ class Energiefluss extends IPSModuleStrict
 
             foreach ($this->CollectVariableIDs() as $id) {
                 if ($id > 0 && IPS_VariableExists($id)) {
-                    $this->RegisterMessage($id, VM_UPDATE);
+                    if ($enabled && $interval === 0) {
+                        $this->RegisterMessage($id, VM_UPDATE);
+                    }
                     $this->RegisterReference($id);
                 }
             }
 
+            if (!$enabled) {
+                $this->SetStatus(IS_INACTIVE);
+                if (IPS_GetKernelRunlevel() === KR_READY) {
+                    $this->UpdateVisualizationValue('{"command":"pause"}');
+                }
+                return;
+            }
+
             $this->ConfigureCalculatedVariables();
+            $this->SetStatus(IS_ACTIVE);
+            if ($interval > 0) {
+                $this->SetTimerInterval('PushState', $interval * 1000);
+            }
 
             if (IPS_GetKernelRunlevel() === KR_READY) {
                 $this->PushState();
@@ -157,6 +179,27 @@ class Energiefluss extends IPSModuleStrict
     {
         $form = [
             'elements' => [
+                [
+                    'type' => 'ExpansionPanel',
+                    'caption' => 'Allgemeine Einstellungen',
+                    'items' => [
+                        ['type' => 'CheckBox', 'name' => 'InstanceEnabled', 'caption' => 'Instanz aktiv'],
+                        [
+                            'type' => 'NumberSpinner',
+                            'name' => 'UpdateInterval',
+                            'caption' => 'Aktualisierungsintervall (0 = bei jeder Meldung)',
+                            'suffix' => 's',
+                            'minimum' => 0,
+                            'maximum' => 60,
+                        ],
+                        [
+                            'type' => 'CheckBox',
+                            'name' => 'OnlyOnChange',
+                            'caption' => 'Nur bei Wertänderung aktualisieren (nur bei Intervall 0)',
+                        ],
+                        ['type' => 'Label', 'caption' => 'Das Intervall gilt auch für berechnete Variablen. Bei deaktivierter Instanz bleiben die letzten Werte erhalten.'],
+                    ],
+                ],
                 [
                     'type'    => 'ExpansionPanel',
                     'caption' => 'Solaranlagen',
@@ -822,12 +865,23 @@ class Energiefluss extends IPSModuleStrict
         );
     }
 
+    private function GetUpdateIntervalSeconds(): int
+    {
+        return max(0, min(60, $this->ReadPropertyInteger('UpdateInterval')));
+    }
+
     public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
     {
         try {
-            if ($Message === VM_UPDATE && IPS_GetKernelRunlevel() === KR_READY) {
-                $this->PushState();
+            if ($Message !== VM_UPDATE || !$this->ReadPropertyBoolean('InstanceEnabled')
+                || $this->GetUpdateIntervalSeconds() !== 0 || IPS_GetKernelRunlevel() !== KR_READY) {
+                return;
             }
+            // VM_UPDATE: Data[1] marks a value change. Process missing flags defensively.
+            if ($this->ReadPropertyBoolean('OnlyOnChange') && !($Data[1] ?? true)) {
+                return;
+            }
+            $this->PushState();
         } catch (Throwable $e) {
             $this->LogMessage('MessageSink: ' . $e->getMessage(), KL_ERROR);
         }
@@ -835,6 +889,18 @@ class Energiefluss extends IPSModuleStrict
 
     public function RequestAction(string $Ident, mixed $Value): void
     {
+        if ($Ident === 'PushState') {
+            try {
+                if ($this->ReadPropertyBoolean('InstanceEnabled')
+                    && $this->GetUpdateIntervalSeconds() > 0 && IPS_GetKernelRunlevel() === KR_READY) {
+                    $this->PushState();
+                }
+            } catch (Throwable $e) {
+                $this->LogMessage('PushState: ' . $e->getMessage(), KL_ERROR);
+            }
+            return;
+        }
+
         if ($Ident === 'SaveAppViewState') {
             $state = is_string($Value) ? json_decode($Value, true, 8, JSON_THROW_ON_ERROR) : $Value;
             if (!is_array($state)
@@ -1007,6 +1073,7 @@ class Energiefluss extends IPSModuleStrict
     public function GetVisualizationTile(): string
     {
         try {
+            $enabled = $this->ReadPropertyBoolean('InstanceEnabled');
             $assets = [];
             foreach (['lit-core.min.js', 'power-flow-card.js', 'sunsynk-power-flow-card.js'] as $name) {
                 $source = file_get_contents(__DIR__ . '/assets/vendor/' . $name);
@@ -1016,7 +1083,7 @@ class Energiefluss extends IPSModuleStrict
                 $assets[$name] = $source;
             }
             $compressed = gzencode(json_encode(
-                ['html' => $this->GetVisualizationHostHtml(), 'assets' => $assets, 'payload' => $this->BuildPayload(), 'viewState' => $this->GetAppViewState()],
+                ['html' => $this->GetVisualizationHostHtml(), 'assets' => $assets, 'payload' => $enabled ? $this->BuildPayload() : null, 'viewState' => $this->GetAppViewState()],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             ), 9);
             if ($compressed === false) {
@@ -1048,6 +1115,7 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
     const tileActive = () => !tileWindow.closed && tileWindow.document === tileDocument && (!tileFrame || tileFrame.isConnected);
     const packed = document.getElementById('ef-bundle-data').textContent.replace(/\s+/g, '');
     const grid = __GRID_JSON__;
+    let paused = __PAUSED__;
     const frame = document.createElement('iframe');
     frame.id = 'ef-bridge-frame';
     frame.title = 'Energiefluss';
@@ -1113,6 +1181,7 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
             await new Promise(resolve => window.addEventListener('load', resolve, {once:true}));
         }
         await new Promise(resolve => requestAnimationFrame(resolve));
+        if (paused) return;
         if (!frame.isConnected) document.body.appendChild(frame);
         const sized = () => {
             const bounds = frame.getBoundingClientRect();
@@ -1126,7 +1195,19 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
             observer.observe(frame);
         });
     }
+    function pauseTile() {
+        paused = true;
+        ready = false;
+        last = null;
+        requestId = '';
+        clearTimeout(timer);
+        frame.remove();
+        status.textContent = 'Instanz deaktiviert';
+        status.hidden = false;
+        retryButton.hidden = true;
+    }
     async function startLoad() {
+        if (paused) return;
         clearTimeout(timer);
         requestId = Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
         const current = requestId;
@@ -1174,17 +1255,25 @@ window.addEventListener('unhandledrejection', event => window.__energieflussStar
     window.handleMessage = function (value) {
         if (!tileActive()) return;
         const data = typeof value === 'string' ? JSON.parse(value) : value;
+        if (data?.command === 'pause') {pauseTile(); return;}
         if (data?.command === 'reloadHtml') {startLoad(); return;}
+        if (paused && valid(data)) {
+            paused = false;
+            send(data);
+            startLoad();
+            return;
+        }
         send(data);
     };
     retryButton.addEventListener('click', startLoad);
     setInterval(sync, 2000);
-    startLoad();
+    if (paused) pauseTile();
+    else startLoad();
     } catch (error) {window.__energieflussStartError(error);}
 })();
 </script>
 HTML;
-            $html = str_replace(['__BUNDLE_TEXT__', '__GRID_JSON__'], [$bundle, $grid], $html);
+            $html = str_replace(['__BUNDLE_TEXT__', '__GRID_JSON__', '__PAUSED__'], [$bundle, $grid, $enabled ? 'false' : 'true'], $html);
             return $html;
         } catch (Throwable $e) {
             return '<div style="padding:1em">Fehler: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
