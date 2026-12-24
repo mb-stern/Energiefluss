@@ -255,6 +255,13 @@ mit automatischer Skalierung der Visualisierung.
 9. Darstellung anpassen
 10. Fertig
 
+## Allgemeine Einstellungen
+
+- **Instanz aktiv** ist standardmäßig eingeschaltet. Beim Deaktivieren stoppen die Messwertverarbeitung und der Timer. Die Kachel zeigt „Instanz deaktiviert“. Konfiguration, Referenzen und berechnete Variablen bleiben erhalten. Die letzten Werte können während der Pause veraltet sein. Beim Aktivieren liest das Modul die aktuellen Werte sofort ein.
+- **Aktualisierungsintervall** gilt für die Visualisierung und die berechneten Variablen. Bei 0 Sekunden (Standard) berechnet das Modul die Werte bei jeder Wertänderung neu. Meldungen mit unverändertem Wert werden übersprungen. Bei 1 bis 60 Sekunden fragt es die aktuellen Werte im festen Takt ab, auch ohne geöffnete Kachel. Kurze Spitzen zwischen zwei Abfragen können entfallen. Bei vielen schnellen Messwerten empfiehlt sich zunächst 1 Sekunde.
+
+Mit `php tests/update-modes.php` lassen sich die Betriebsarten und ihre Übergänge im Teststub prüfen.
+
 ## Flusspunkt-Animation
 
 Unter „Energiefluss - Farben“ lässt sich „Animierte Flusspunkte anzeigen“ ausschalten, um schwächere Geräte zu entlasten. Die Einstellung ist standardmäßig eingeschaltet und gilt pro Modulinstanz für alle Clients dieser Instanz. Sie schaltet die Flusspunkte der Technikansicht und die bewegten Impulse der Hausansicht aus; Linien, Messwerte und die Batterieanzeige bleiben erhalten. Andere Instanzen können die Animation unabhängig davon weiter anzeigen. Die eingestellte Animationsgeschwindigkeit bleibt beim Ausschalten gespeichert.
@@ -300,6 +307,9 @@ für die Veröffentlichung ihrer hervorragenden Open-Source-Projekte.
 ---
 
 # 📦 Versionen
+
+### Version 1.17 (24.12.2026)
+- Instanz pausieren oder ein festes Aktualisierungsintervall wählen. Standardmäßig lösen nur Wertänderungen eine Neuberechnung aus.
 
 ### Version 1.16 (16.12.2026)
 - Verbraucher-Icons in Full und Full-Wide symmetrisch zum Schriftzug „Haus“ ausgerichtet.
